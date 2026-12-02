@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Earth Elevator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#8fc3e6;--ink:#1a0f08;font-family:'Roboto',system-ui,-apple-system,'Segoe UI',sans-serif}
+body.lt{--ink:#fbeedd}
+body{background:var(--bg);color:var(--ink);transition:color .3s}
+
+/* Scroll track: stops are positioned along it, the center line runs through it */
+.track{position:relative;height:1100vh}
+.track::before{content:"";position:absolute;left:50%;top:50vh;bottom:50vh;width:2px;margin-left:-1px;background:currentColor;opacity:.25}
+
+.stop{position:absolute;top:calc(var(--i) / 10 * (100% - 100vh) + 50vh);transform:translateY(-50%);width:min(380px,40vw)}
+.stop.r{left:calc(50% + 30px)}
+.stop.l{right:calc(50% + 30px);text-align:right}
+.stop.c{left:0;right:0;margin:auto;text-align:center;width:min(640px,86vw)}
+.stop.r::before,.stop.l::before{content:"";position:absolute;top:.5em;width:10px;height:10px;border-radius:50%;background:currentColor}
+.stop.r::before{left:-35px}
+.stop.l::before{right:-35px}
+.tag{font-size:15px;font-weight:500;opacity:.7;margin-bottom:6px;font-variant-numeric:tabular-nums}
+h1{font-size:clamp(40px,7vw,84px);font-weight:700;line-height:1;letter-spacing:-.02em;margin-bottom:18px}
+h2{font-size:clamp(24px,3vw,34px);font-weight:700;line-height:1.1;letter-spacing:-.01em;margin-bottom:8px}
+.stop p{font-size:17px;line-height:1.5;max-width:38ch}
+.stop.l p{margin-left:auto}
+.stop.c p{margin:0 auto;max-width:44ch}
+
+/* Hero title */
+.stop.hero h1{font-size:clamp(48px,11vw,130px);margin-bottom:10px;animation:float 6s ease-in-out infinite}
+.stop.hero p{font-size:clamp(22px,3.4vw,40px);font-weight:500;line-height:1.2;max-width:none;animation:float 5s ease-in-out -2s infinite}
+.stop.hero h1,.stop.hero p{text-shadow:0 14px 22px rgba(0,0,0,.18)}
+@media (min-width:701px){.stop.c.hero{width:min(1000px,92vw)}}
+@keyframes float{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-16px) rotate(1deg)}}
+@media (prefers-reduced-motion:reduce){.stop.hero h1,.stop.hero p{animation:none}}
+
+/* Texture layers */
+.tex{position:absolute;left:0;right:0;pointer-events:none;overflow:hidden;z-index:0}
+.tex>*{position:absolute}
+.stop{z-index:1}
+.strata{background:linear-gradient(#5a4330 0 40vh,transparent 150vh);clip-path:polygon(0 18px,10% 6px,26% 22px,42% 2px,58% 16px,76% 0,90% 14px,100% 8px,100% 100%,0 100%);-webkit-mask-image:linear-gradient(#000 80%,transparent);mask-image:linear-gradient(#000 80%,transparent)}
+.fade{-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 86%,transparent)}
+body::before,body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:3}
+body::before{background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.28))}
+body::after{opacity:.28;mix-blend-mode:overlay;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+/* Fixed readout */
+.hud{position:fixed;top:0;left:0;z-index:5;pointer-events:none;padding:calc(14px + env(safe-area-inset-top,0px)) 22px 14px}
+.depth{font-size:clamp(40px,7vw,84px);font-weight:700;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.layer{font-size:20px;font-weight:500;margin-top:4px}
+.stats{margin-top:10px;font-size:14px;line-height:1.5;opacity:.8;font-variant-numeric:tabular-nums}
+
+/* Layer map: segment heights match scroll distance, pin shows where you are */
+.mapw{position:fixed;right:12px;top:calc(140px + env(safe-area-inset-top,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));width:26px;z-index:5}
+.map{height:100%;display:flex;flex-direction:column;border-radius:13px;overflow:hidden}
+.map div{display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:500;white-space:nowrap;overflow:hidden;writing-mode:vertical-rl}
+.pin{position:absolute;left:-6px;right:-6px;height:4px;border-radius:2px;background:#fff;box-shadow:0 0 0 1.5px #1a0f08}
+
+/* Collectibles are positioned at their depth and remain clickable while scrolling */
+.collectible{position:absolute;top:calc(var(--i) / 10 * (100% - 100vh) + 50vh);z-index:2;display:flex;width:clamp(100px,12vw,140px);min-height:0;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px;border:0;border-radius:6px;background:transparent;color:var(--ink);font:inherit;text-align:center;cursor:pointer;opacity:.4;transform:translateY(-50%);transition:opacity .2s,transform .2s}
+.collectible.fossil,.collectible.field{left:10%}
+.collectible.diamond{right:10%}
+.collectible:hover:not(.found),.collectible:focus-visible{opacity:.9;transform:translateY(-50%) scale(1.04)}
+.collectible:focus-visible{outline:2px solid rgba(255,248,234,.9);outline-offset:3px}
+.collectible.found{opacity:.22;cursor:default}
+.collectible-art{width:54px;height:54px;overflow:visible}
+.collectible-label{font-size:12px;font-weight:500}
+.collectible-location,.collectible-hint{font-size:10px}
+.inventory-hud{position:fixed;left:22px;bottom:20px;z-index:6;max-width:min(430px,calc(100vw - 76px));padding:10px 12px;border-radius:14px;background:rgba(255,248,234,.92);color:#1a0f08;box-shadow:0 8px 22px rgba(0,0,0,.2);font-size:12px}
+.inventory-hud-head{display:flex;justify-content:space-between;gap:12px;font-weight:700}
+.inventory-hud-items{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.inventory-chip{padding:4px 7px;border-radius:999px;background:rgba(26,15,8,.08);opacity:.55}
+.inventory-chip.found{background:#d8f0d0;opacity:1}
+
+/* Liquid outer core: blobs animate translate/rotate/scale, which stack on top of their inline transform */
+@keyframes flow{
+  0%,100%{translate:0 0;rotate:0deg;scale:1}
+  25%{translate:var(--dx) calc(var(--dy) * .5);rotate:35deg;scale:1.25}
+  50%{translate:calc(var(--dx) * .4) var(--dy);rotate:-10deg;scale:.8}
+  75%{translate:calc(var(--dx) * -.8) calc(var(--dy) * -.6);rotate:-40deg;scale:1.15}
+}
+.flow{animation:flow var(--t,14s) ease-in-out var(--dl,0s) infinite}
+@media (prefers-reduced-motion:reduce){.flow{animation:none}}
+
+/* Quiz */
+.quizbtn{margin-top:26px;font:inherit;font-size:20px;font-weight:700;padding:16px 30px;border:0;border-radius:999px;background:#1a0f08;color:#fff3c4;cursor:pointer;box-shadow:0 10px 24px rgba(0,0,0,.25);transition:transform .15s}
+.quizbtn:hover{transform:translateY(-2px) scale(1.03)}
+.quizbtn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.quizbtn:focus-visible,.qopt:focus-visible,.qbtn:focus-visible,.qx:focus-visible{outline:3px solid #1a0f08;outline-offset:3px}
+.qback{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(20,8,0,.6);overflow-y:auto}
+.qback[hidden]{display:none}
+.qcard{position:relative;width:min(560px,100%);max-height:100%;overflow-y:auto;background:#fff8ea;color:#1a0f08;border-radius:22px;padding:28px;box-shadow:0 24px 60px rgba(0,0,0,.4)}
+.qmeta{font-size:14px;font-weight:500;opacity:.65;margin-bottom:8px}
+.qcard h3{font-size:clamp(20px,3vw,26px);line-height:1.2;font-weight:700;margin-bottom:18px;padding-right:28px}
+.qopt{display:block;width:100%;text-align:left;font:inherit;font-size:16px;line-height:1.35;padding:13px 16px;margin-bottom:10px;border:2px solid rgba(26,15,8,.18);border-radius:12px;background:#fff;color:inherit;cursor:pointer}
+.qopt:hover:not(:disabled){border-color:#1a0f08}
+.qopt:disabled{cursor:default;color:inherit}
+.qopt.ok{background:#d8f0d0;border-color:#3c9a3c}
+.qopt.no{background:#f8d6d0;border-color:#c0392b}
+.qfb{font-size:15px;line-height:1.45;margin:6px 0 14px}
+.qbtn{font:inherit;font-weight:700;font-size:16px;padding:12px 22px;border:2px solid #1a0f08;border-radius:999px;background:#1a0f08;color:#fff3c4;cursor:pointer;margin:0 8px 8px 0}
+.qbtn.alt{background:transparent;color:#1a0f08}
+.qx{position:absolute;top:14px;right:14px;width:36px;height:36px;border:0;border-radius:50%;background:transparent;font-size:26px;line-height:1;cursor:pointer;color:#1a0f08}
+.qscore{font-size:clamp(40px,8vw,64px);font-weight:700;line-height:1;margin:6px 0 10px}
+
+@media (max-width:700px){
+  .track::before{left:18px}
+  .stop.r,.stop.l{left:44px;right:56px;width:auto;text-align:left}
+  .stop.l p{margin-left:0}
+  .stop.r::before,.stop.l::before{left:-31px;right:auto}
+  .stop.c{left:30px;right:56px;width:auto;margin:0;text-align:left}
+  .stop.c p{margin:0}
+  .hud{right:0;background:var(--bg)}
+  .stats{display:flex;gap:14px;flex-wrap:wrap}
+  .mapw{top:calc(150px + env(safe-area-inset-top,0px))}
+  .collectible{left:54px;right:58px;width:auto;min-height:82px;display:grid;grid-template-columns:48px minmax(0,1fr);grid-template-rows:auto auto auto;gap:1px 10px;padding:8px 12px;text-align:left}
+  .collectible.fossil,.collectible.field,.collectible.diamond{left:54px;right:58px}
+  .collectible-art{width:48px;height:48px;grid-column:1;grid-row:1 / 4}
+  .collectible-label,.collectible-location,.collectible-hint{grid-column:2}
+  .collectible-label{grid-row:1}
+  .collectible-location{grid-row:2}
+  .collectible-hint{grid-row:3;margin:0;text-align:left}
+  .inventory-hud{left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 72px)}
+}
+</style>
+</head>
+<body>
+
+<div class="hud" aria-live="off">
+  <div class="depth" id="depth">0 m</div>
+  <div class="layer" id="layer">Surface</div>
+  <div class="stats">
+    <div>Temperature: <span id="temp">15 °C</span></div>
+    <div>Pressure: <span id="pres">0 GPa</span></div>
+    <div>Distance to center: <span id="pct">0%</span> done</div>
+  </div>
+</div>
+
+<div class="mapw"><div class="map" id="map"></div><div class="pin" id="pin"></div></div>
+<aside class="inventory-hud" aria-label="Inventory">
+  <div class="inventory-hud-head"><span>Inventory</span><span id="inventoryCount" aria-live="polite">0 / 3</span></div>
+  <div class="inventory-hud-items">
+    <span class="inventory-chip" data-inventory="fossil">Dinosaur Fossil</span>
+    <span class="inventory-chip" data-inventory="diamond">Diamond</span>
+    <span class="inventory-chip" data-inventory="magnetic-field">Magnetic Field</span>
+  </div>
+</aside>
+
+<div class="qback" id="collectBack" hidden>
+  <div class="qcard" role="dialog" aria-modal="true" aria-labelledby="collectTitle">
+    <button class="qx" type="button" aria-label="Close notification">×</button>
+    <div class="qmeta">Discovery collected</div>
+    <h3 id="collectTitle">Collectible found</h3>
+    <p class="qfb" id="collectMessage"></p>
+    <p class="qfb" id="collectComplete" hidden>Congrats, you are ready for the quiz!</p>
+    <button class="qbtn" id="collectContinue" type="button">Continue exploring</button>
+  </div>
+</div>
+
+<main class="track" id="track">
+  <button class="collectible fossil" style="--i:2.5" type="button" data-item="fossil" aria-label="Collect Dinosaur Fossil in the crust" aria-pressed="false">
+    <svg class="collectible-art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M8 35c7-8 14-13 23-13 7 0 12 3 17 7l6-1 3-7 5 2-2 7 3 4-6 2h-9l-8 5-2 10h-5l1-10-8-2-4 12h-5l2-14c-5 0-9-1-11-2z"/>
+      <circle cx="55" cy="21" r="4"/><path d="M13 34l-7 4m15-13-3-6m9 4 1-7m7 8 4-6m-8 13 5 1m-13-1 1 5m15-4 5 3"/>
+    </svg>
+    <span class="collectible-label">Dinosaur Fossil</span><span class="collectible-location">Crust</span><span class="collectible-hint">Click to collect</span>
+  </button>
+  <button class="collectible diamond" style="--i:4.5" type="button" data-item="diamond" aria-label="Collect Diamond in the upper mantle" aria-pressed="false">
+    <svg class="collectible-art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true">
+      <path d="M7 23 17 10h30l10 13-25 34z" fill="#78c9e8" fill-opacity=".24"/>
+      <path d="M7 23h50M17 10l5 13 10 34 10-34 5-13M22 23h20"/>
+    </svg>
+    <span class="collectible-label">Diamond</span><span class="collectible-location">Upper mantle</span><span class="collectible-hint">Click to collect</span>
+  </button>
+  <button class="collectible field" style="--i:7.5" type="button" data-item="magnetic-field" aria-label="Collect Magnetic Field in the outer core" aria-pressed="false">
+    <svg class="collectible-art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <path d="M32 16C7 3 5 57 32 48M32 16c25-13 27 41 0 32M32 20C14 11 13 51 32 44m0-24c18-9 19 31 0 24"/>
+      <circle cx="32" cy="32" r="10" fill="#c38b3b" fill-opacity=".55"/>
+      <path d="m27 28 5-4 5 4m-10 8 5 4 5-4"/>
+    </svg>
+    <span class="collectible-label">Magnetic Field</span><span class="collectible-location">Outer core</span><span class="collectible-hint">Click to collect</span>
+  </button>
+</main>
+
+<script>
+// d = depth (km), t = temperature (°C), p = pressure (GPa), c = background color
+const S = [
+ {d:0,    t:15,   p:0,   c:'#8fc3e6', h:'Earth Elevator', x:'Scroll down, collect all 3 discoveries, and unlock the quiz!'},
+ {d:2.2,  t:2,   p:.06, c:'#5a4330', h:'Veryovkina Cave', x:'It is the deepest known cave on Earth'},
+ {d:5.5,  t:50,   p:.06, c:'#5a4330', h:'Lithosphere', x:'Consists of the crust and part of the upper mantle. It is the cool, rigid, rocky shell of Earth.'},
+ {d:12.3, t:180,  p:.33, c:'#3b2a22', h:'Kola Superdeep Borehole', x:'The deepest hole humans have drilled. Drilling in Russia started in 1970 and stopped in 1992 when the rock turned out far hotter than expected. It reached less than 0.2% of the way to the center.'},
+ {d:35,   t:600,  p:1,   c:'#4a2418', h:'The bottom of the crust', x:'The Mohorovičić discontinuity (the Moho) separates crust from mantle. Under continents it sits roughly 35 km down; under oceans, only 5 to 10 km.'},
+ {d:200,  t:930, p:6,   c:'#7a2a14', h:'Asthenosphere', x:'Part of the upper mantle, it is the solid rock of the upper mantle that flows slowly, like a very thick liquid. This is what allows tectonic plates to move.'},
+ {d:660,  t:1900, p:24,  c:'#c24a1c', h:'The Lower mantle', x:'This layer is more than half of the planet’s volume. The rock is solid, but it flows over millions of years.'},
+ {d:2890, t:3700, p:136, c:'#e07a1f', h:'Core-mantle boundary (Gutenberg Discontinuity)', x:'Solid rock gives way to liquid iron and nickel. Earthquake S-waves can’t cross it, which is how scientists discovered the liquid outer core.'},
+ {d:5150, t:5200, p:329, c:'#f7c14a', h:'The inner core', x:'A solid ball of iron and nickel, slightly smaller than the Moon. It’s nearly as hot as the Sun’s surface, but pressure keeps it from melting.'},
+ {d:6371, t:5400, p:364, c:'#fff3c4', h:'The center of the Earth', x:'About 3.6 million times the pressure at the surface. Gravity here is close to zero, because the planet pulls equally in every direction.'}
+];
+const N = S.length, R = 6371;
+const CRUST_BOTTOM = 35, UPPER_MANTLE_BOTTOM = 410;
+const LITHOSPHERE_BOTTOM = CRUST_BOTTOM + (UPPER_MANTLE_BOTTOM - CRUST_BOTTOM) * .25;
+const ASTHENOSPHERE_BOTTOM = CRUST_BOTTOM + (UPPER_MANTLE_BOTTOM - CRUST_BOTTOM) * .75;
+const track = document.getElementById('track');
+
+const fmtD = d => d < 1 ? Math.round(d * 1000) + ' m'
+  : d.toLocaleString('en-US', {maximumFractionDigits: d < 100 ? 1 : 0}) + ' km';
+const layerOf = d => d < .01 ? 'Surface, Crust, Lithosphere' : d < CRUST_BOTTOM ? 'Crust, Lithosphere'
+  : d < LITHOSPHERE_BOTTOM ? 'Upper mantle, Lithosphere'
+  : d < ASTHENOSPHERE_BOTTOM ? 'Upper mantle, Asthenosphere' : d < UPPER_MANTLE_BOTTOM ? 'Upper mantle'
+  : d < 660 ? 'Transition zone' : d < 2890 ? 'Lower mantle' : d < 5150 ? 'Outer core' : 'Inner core';
+const rgb = c => [1, 3, 5].map(k => parseInt(c.substr(k, 2), 16));
+const cols = S.map(s => rgb(s.c));
+
+// Build stops
+S.forEach((s, i) => {
+  const e = document.createElement('section');
+  e.className = 'stop ' + (i === 0 || i === N - 1 ? 'c' : i % 2 ? 'r' : 'l') + (i === 0 ? ' hero' : '');
+  e.style.setProperty('--i', i);
+  e.innerHTML = (i ? '<div class="tag">' + fmtD(s.d) + '</div>' : '') +
+    (i ? '<h2>' : '<h1>') + s.h + (i ? '</h2>' : '</h1>') + '<p>' + s.x + '</p>' +
+    (i === N - 1 ? '<button class="quizbtn" id="quizOpen" type="button" disabled>Ready to take a quick quiz?</button>' : '');
+  track.appendChild(e);
+});
+
+// Split the mantle portion at the lower-mantle boundary while preserving its total map height.
+const MANTLE_MAP_WEIGHT = 40;
+const UPPER_MANTLE_MAP_WEIGHT = MANTLE_MAP_WEIGHT * (660 - CRUST_BOTTOM) / (2890 - CRUST_BOTTOM);
+const LOWER_MANTLE_MAP_WEIGHT = MANTLE_MAP_WEIGHT - UPPER_MANTLE_MAP_WEIGHT;
+[
+ ['Crust',5,'#6b4a2f','#f3e7d8'],
+ ['Upper mantle',UPPER_MANTLE_MAP_WEIGHT,'linear-gradient(#9a2f18,#c24a1c)','#fbeedd'],
+ ['Lower mantle',LOWER_MANTLE_MAP_WEIGHT,'linear-gradient(#c24a1c,#e07a1f)','#fbeedd'],
+ ['Outer core',35,'#f2a93a','#2a1200'],
+ ['Inner core',20,'#fff3c4','#2a1200']
+]
+.forEach(([n, f, bg, fg]) => {
+  const d = document.createElement('div');
+  d.textContent = n; d.title = n;
+  d.style.cssText = 'flex:' + f + ';background:' + bg + ';color:' + fg;
+  document.getElementById('map').appendChild(d);
+});
+
+// Textures: sky, rock strata, mantle convection, molten core (seeded so it looks the same every visit)
+let seed = 7;
+const rnd = (a, b) => a + (seed = seed * 16807 % 2147483647) / 2147483647 * (b - a);
+const pick = a => a[Math.floor(rnd(0, a.length))];
+const add = (parent, css) => { const e = document.createElement('div'); e.style.cssText = css; parent.appendChild(e); return e; };
+const tex = (cls, css) => { const e = add(track, css); e.className = 'tex ' + cls; return e; };
+
+const sky = tex('', 'top:0;height:100vh');
+add(sky, 'right:14%;top:9vh;width:90px;height:90px;border-radius:50%;background:radial-gradient(circle,#fff7c2 35%,#ffd84a 58%,rgba(255,216,74,0) 72%)');
+[[8,16,1],[58,10,.8],[30,30,.6]].forEach(([l, t, s]) => add(sky,
+  'left:' + l + '%;top:' + t + 'vh;width:110px;height:30px;border-radius:20px;background:#fff;opacity:.85;transform:scale(' + s + ');box-shadow:34px -14px 0 -2px #fff,70px -4px 0 -4px #fff'));
+
+const st = tex('strata', 'top:calc(50vh + 190px);height:calc(41% - 50vh - 190px)');
+const tones = ['rgba(255,220,170,.10)','rgba(0,0,0,.16)','rgba(190,120,80,.14)','rgba(255,255,255,.05)','rgba(0,0,0,.08)'];
+for (let y = 0; y < 100;) {
+  const h = rnd(.7, 2.4);
+  add(st, 'left:0;right:0;top:' + y + '%;height:' + (h + .8) + '%;background:' + pick(tones) +
+    ';clip-path:polygon(0 ' + rnd(0,14) + 'px,25% ' + rnd(0,14) + 'px,50% ' + rnd(0,14) + 'px,75% ' + rnd(0,14) + 'px,100% ' + rnd(0,14) + 'px,100% 100%,0 100%)');
+  y += h;
+}
+for (let i = 0; i < 150; i++) {
+  add(st, 'left:' + rnd(0,98) + '%;top:' + rnd(0,100) + '%;width:' + rnd(4,22) + 'px;height:' + rnd(3,14) + 'px;border-radius:50% 45% 55% 40%;transform:rotate(' + rnd(0,180) + 'deg);background:' + pick(['rgba(0,0,0,.22)','rgba(255,235,200,.2)']));
+}
+
+// Fossils in the crust: ammonite, trilobite, fish, shell, fern, bone
+let ribs = '', fern = 'M30 96V6';
+for (let x = 40; x <= 80; x += 8) ribs += 'M' + x + ' 25q-3-10 3-14M' + x + ' 25q-3 10 3 14';
+for (let y = 24; y <= 88; y += 12) fern += 'M30 ' + y + 'L14 ' + (y - 9) + 'M30 ' + y + 'L46 ' + (y - 9);
+const spiral = 'M50 50a4 4 0 0 1 8 0a9 9 0 0 1-18 0a15 15 0 0 1 30 0a22 22 0 0 1-44 0a30 30 0 0 1 60 0';
+const fossils = [
+  [100, 100, '<path d="' + spiral + '"/><path d="' + spiral + '" stroke-width="9" stroke-dasharray="1.2 5" opacity=".5"/>'],
+  [100, 60, '<path d="M8 30C8 12 28 8 36 10C60 8 76 18 92 30C76 42 60 52 36 50C28 52 8 48 8 30Z"/><path d="M36 10V50M44 9V51M52 9.5V50.5M60 11V49M68 14V46M76 19V41M10 30H90"/><circle cx="20" cy="22" r="2.5"/><circle cx="20" cy="38" r="2.5"/>'],
+  [120, 50, '<path d="M4 25Q14 8 30 14V36Q14 42 4 25Z"/><path d="M30 25H94M94 25L116 10V40Z"/><path d="' + ribs + '"/><circle cx="14" cy="22" r="2"/>'],
+  [100, 90, '<path d="M50 80L8 40A50 50 0 0 1 92 40Z"/><path d="M50 80L22 30M50 80L36 22M50 80V18M50 80L64 22M50 80L78 30M26 58A30 30 0 0 1 74 58M20 48A38 38 0 0 1 80 48"/>'],
+  [60, 100, '<path d="' + fern + '"/>'],
+  [100, 40, '<rect x="20" y="15" width="60" height="10" rx="4"/><circle cx="16" cy="13" r="7"/><circle cx="16" cy="27" r="7"/><circle cx="84" cy="13" r="7"/><circle cx="84" cy="27" r="7"/>']
+];
+for (let i = 0; i < 28; i++) {
+  const [w, h, inner] = pick(fossils), s = rnd(50, 110);
+  const e = add(st, 'left:' + rnd(2, 90) + '%;top:' + rnd(2, 95) + '%;width:' + s + 'px;height:' + s * h / w + 'px;transform:rotate(' + rnd(-40, 40) + 'deg);color:' + pick(['rgba(255,235,205,.3)', 'rgba(255,235,205,.22)', 'rgba(30,15,8,.35)']));
+  e.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="100%" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + inner + '</svg>';
+}
+
+const blobs = (parent, n, colors, min, max, flow) => {
+  for (let i = 0; i < n; i++) {
+    const s = rnd(min, max);
+    const e = add(parent, 'left:' + rnd(-5,100) + '%;top:' + rnd(0,100) + '%;width:' + s + 'px;height:' + s * rnd(.5,1) + 'px;transform:translate(-50%,-50%) rotate(' + rnd(0,180) + 'deg);background:radial-gradient(closest-side,' + pick(colors) + ',transparent)');
+    if (flow) {
+      // Liquid outer core: each blob drifts, turns and swells on its own slow loop
+      e.style.cssText += ';--dx:' + rnd(-320,320) + 'px;--dy:' + rnd(-200,200) + 'px;--t:' + rnd(6,13) + 's;--dl:-' + rnd(0,13) + 's';
+      e.classList.add('flow');
+    }
+  }
+};
+blobs(tex('fade', 'top:36%;height:42%'), 38, ['rgba(255,150,50,.30)','rgba(255,90,30,.28)','rgba(70,0,0,.30)'], 220, 620);
+const core = tex('fade', 'top:73%;height:27%');
+blobs(core, 14, ['rgba(255,240,170,.45)','rgba(255,170,40,.35)','rgba(255,255,255,.35)'], 200, 500);
+// Outer core sits between the core-mantle boundary stop and the inner core stop (about 68% to 77% down the track)
+const outer = tex('fade', 'top:63%;height:18%');
+blobs(outer, 30, ['rgba(255,245,190,.6)','rgba(255,170,40,.5)','rgba(255,255,255,.45)','rgba(170,60,0,.45)','rgba(140,40,0,.4)'], 220, 520, true);
+add(core, 'left:0;right:0;bottom:0;height:70vh;background:radial-gradient(ellipse at 50% 100%,rgba(255,255,255,.95),rgba(255,230,140,.5) 38%,transparent 70%)');
+
+const $ = id => document.getElementById(id);
+const root = document.documentElement;
+let queued = false;
+const COLLECTIBLES = [
+  {id:'fossil', message:'You found the fossil! It is usually found at the crust'},
+  {id:'diamond', message:'You found the diamond! Most of it is formed within the upper mantle.'},
+  {id:'magnetic-field', message:'You found the magnetic field! The outer core is the main engine behind the phenomena of the magnetic field of the earth!'}
+];
+const collected = new Set();
+const collectBack = $('collectBack');
+let collectReturnFocus = null;
+
+function renderInventory() {
+  const count = collected.size, complete = count === COLLECTIBLES.length;
+  $('inventoryCount').textContent = count + ' / ' + COLLECTIBLES.length;
+  $('quizOpen').disabled = !complete;
+  $('quizOpen').textContent = complete ? 'Ready to take a quick quiz?' : 'Collect all 3 items first';
+
+  COLLECTIBLES.forEach(item => {
+    const hasItem = collected.has(item.id);
+    const button = document.querySelector('.collectible[data-item="' + item.id + '"]');
+    button.classList.toggle('found', hasItem);
+    button.setAttribute('aria-pressed', String(hasItem));
+    button.querySelector('.collectible-hint').textContent = hasItem ? 'Collected' : 'Click to collect';
+    document.querySelector('[data-inventory="' + item.id + '"]').classList.toggle('found', hasItem);
+  });
+}
+
+function closeCollectNotice() {
+  collectBack.hidden = true;
+  document.body.style.overflow = '';
+  if (collectReturnFocus) collectReturnFocus.focus();
+}
+
+function showCollectNotice(item, source) {
+  $('collectMessage').textContent = item.message;
+  $('collectComplete').hidden = collected.size !== COLLECTIBLES.length;
+  collectReturnFocus = source;
+  collectBack.hidden = false;
+  document.body.style.overflow = 'hidden';
+  $('collectContinue').focus();
+}
+
+document.querySelectorAll('.collectible').forEach(button => {
+  button.addEventListener('click', () => {
+    if (collected.has(button.dataset.item)) return;
+    const item = COLLECTIBLES.find(candidate => candidate.id === button.dataset.item);
+    if (!item) return;
+    collected.add(item.id);
+    renderInventory();
+    showCollectNotice(item, button);
+  });
+});
+renderInventory();
+collectBack.querySelector('.qx').addEventListener('click', closeCollectNotice);
+$('collectContinue').addEventListener('click', closeCollectNotice);
+collectBack.addEventListener('click', event => {
+  if (event.target === collectBack) closeCollectNotice();
+});
+
+function update() {
+  queued = false;
+  const max = Math.max(1, track.offsetHeight - innerHeight);
+  // Stops are spaced across ten scroll intervals; clamp the trailing space to the final stop.
+  const f = Math.min(N - 1, Math.max(0, scrollY / max * N));
+  const i = Math.min(Math.floor(f), N - 2), u = f - i;
+  const a = S[i], b = S[i + 1];
+  const L = (x, y) => x + (y - x) * u;
+
+  const d = L(a.d, b.d), t = L(a.t, b.t), p = L(a.p, b.p);
+  const c = cols[i].map((v, k) => Math.round(L(v, cols[i + 1][k])));
+  root.style.setProperty('--bg', 'rgb(' + c.join(',') + ')');
+  document.body.classList.toggle('lt', (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255 <= .5);
+
+  $('depth').textContent = fmtD(d);
+  $('layer').textContent = layerOf(d);
+  $('temp').textContent = Math.round(t).toLocaleString('en-US') + ' °C';
+  $('pres').textContent = (p < 10 ? p.toFixed(1) : Math.round(p)) + ' GPa';
+  $('pct').textContent = (d / R * 100).toFixed(d / R < .01 ? 2 : 1) + '%';
+  // Map depth ranges to the corresponding layer segments.
+  const md = [0, CRUST_BOTTOM, 2890, 5150, R], mp = [0, 5, 45, 80, 100];
+  let k = 0; while (k < 3 && d > md[k + 1]) k++;
+  const mapPosition = mp[k] + (d - md[k]) / (md[k + 1] - md[k]) * (mp[k + 1] - mp[k]);
+  $('pin').style.top = mapPosition >= 100 ? 'calc(100% - 4px)' : mapPosition + '%';
+}
+function queue() { if (!queued) { queued = true; requestAnimationFrame(update); } }
+addEventListener('scroll', queue, {passive: true});
+addEventListener('resize', queue);
+update();
+
+// Quiz (ok = index of the correct answer in the list as written)
+const QUIZ = [
+  {q:'What do you notice with the temperature as you go down?', ok:0,
+   a:['It gets hotter as you go deeper through the earth','It gets colder as you go deeper through the earth','The temperature doesn’t change as you go deeper through the earth','The temperature fluctuates from cold to hot as you go deeper through the earth'],
+   why:'Temperature climbs from about 15 °C at the surface to roughly 5,400 °C at the center.'},
+  {q:'What is the boundary between the crust and the upper mantle?', ok:1,
+   a:['Gutenberg Discontinuity','Mohorovičić Discontinuity','Lithosphere','Asthenosphere'],
+   why:'The Mohorovičić discontinuity (the Moho) marks the bottom of the crust.'},
+  {q:'What is the inner core made of?', ok:0,
+   a:['Mostly Iron and Nickel with traces of lighter elements','Mostly Gold and Diamond with traces of lighter elements','Mostly Iron and Gold with traces of lighter elements','Mostly Diamond with traces of lighter elements'],
+   why:'The inner core is a solid ball of mostly iron and nickel.'},
+  {q:'What is the state of matter of the Outer Core?', ok:0,
+   a:['Liquid','Solid','Liquid Gaseous State','Liquid-Solid Transition'],
+   why:'The outer core is liquid iron and nickel. Earthquake S-waves can’t pass through it.'},
+  {q:'What is the layer of earth beneath the crust?', ok:1,
+   a:['Mohorovičić Discontinuity','Upper Mantle','Lower Mantle','Outer Core'],
+   why:'The upper mantle sits directly under the crust. The Moho is the boundary between them, not a layer.'}
+];
+const qBack = document.createElement('div');
+qBack.className = 'qback'; qBack.hidden = true;
+qBack.innerHTML = '<div class="qcard" role="dialog" aria-modal="true" aria-labelledby="qtitle"><button class="qx" type="button" aria-label="Close quiz">×</button><div id="qbody"></div></div>';
+document.body.appendChild(qBack);
+const qBody = qBack.querySelector('#qbody');
+let qi = 0, score = 0;
+
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+function showQ() {
+  const q = QUIZ[qi];
+  qBody.innerHTML = '<div class="qmeta">Question ' + (qi + 1) + ' of ' + QUIZ.length + '</div><h3 id="qtitle"></h3><div id="qopts"></div><p class="qfb" id="qfb" aria-live="polite"></p><div id="qnext"></div>';
+  qBody.querySelector('#qtitle').textContent = q.q;
+  const box = qBody.querySelector('#qopts');
+  shuffle(q.a.map((t, k) => ({t, ok: k === q.ok}))).forEach(o => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'qopt'; b.textContent = o.t; b.dataset.ok = o.ok;
+    b.onclick = () => answer(b, o.ok, box, q);
+    box.appendChild(b);
+  });
+  box.firstChild.focus();
+}
+
+function answer(btn, right, box, q) {
+  if (right) score++;
+  [...box.children].forEach(b => {
+    b.disabled = true;
+    if (b.dataset.ok === 'true') { b.classList.add('ok'); b.textContent = '✓ ' + b.textContent; }
+    else if (b === btn) { b.classList.add('no'); b.textContent = '✗ ' + b.textContent; }
+  });
+  qBody.querySelector('#qfb').textContent = (right ? 'Correct! ' : 'Not quite. ') + q.why;
+  const n = document.createElement('button');
+  n.type = 'button'; n.className = 'qbtn';
+  n.textContent = qi < QUIZ.length - 1 ? 'Next question' : 'See my score';
+  n.onclick = () => { qi++; qi < QUIZ.length ? showQ() : showScore(); };
+  qBody.querySelector('#qnext').appendChild(n);
+  n.focus();
+}
+
+function showScore() {
+  const msg = score === QUIZ.length ? 'Perfect! You’re ready to dig even deeper.'
+    : score >= 3 ? 'Nice work! You know your way around the Earth.'
+    : 'Good try! Scroll back up and give it another go.';
+  qBody.innerHTML = '<div class="qmeta">Quiz complete</div><h3 id="qtitle">Your score</h3><div class="qscore">' + score + ' / ' + QUIZ.length + '</div><p class="qfb">' + msg + '</p><div><button class="qbtn" id="qagain" type="button">Try again</button><button class="qbtn alt" id="qtop" type="button">Back to the top</button></div>';
+  qBody.querySelector('#qagain').onclick = startQ;
+  qBody.querySelector('#qtop').onclick = () => { closeQ(); scrollTo({top: 0}); };
+  qBody.querySelector('#qagain').focus();
+}
+
+function startQ() { qi = 0; score = 0; showQ(); }
+function openQ() {
+  if (collected.size !== COLLECTIBLES.length) return;
+  qBack.hidden = false; document.body.style.overflow = 'hidden'; startQ();
+}
+function closeQ() { qBack.hidden = true; document.body.style.overflow = ''; document.getElementById('quizOpen').focus(); }
+
+document.getElementById('quizOpen').onclick = openQ;
+qBack.querySelector('.qx').onclick = closeQ;
+qBack.addEventListener('click', e => { if (e.target === qBack) closeQ(); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!collectBack.hidden) closeCollectNotice();
+  else if (!qBack.hidden) closeQ();
+});
+</script>
+</body>
+</html>
